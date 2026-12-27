@@ -15,6 +15,7 @@ from showyourwork.patches import (
 )
 from showyourwork.zenodo import get_dataset_urls
 import snakemake
+from snakemake.sourcecache import LocalSourceFile
 import os
 import re
 from collections import defaultdict
@@ -219,13 +220,21 @@ def add_dag_metadata_to_config(dag):
     Add metadata about dependencies to the global config dict.
 
     """
+    repo = Path(snakemake.workflow.config["user_abspath"])
     # Assemble input-output information
     dependencies = defaultdict(set)
     for job in dag.jobs:
         outputs = [str(file) for file in job.output]
-        inputs = [str(file) for file in job.input if type(file) is snakemake.io._IOFile]
+        inputs = {str(file) for file in job.input if type(file) is snakemake.io._IOFile}
+        if job.rule.script and not job.rule.name.startswith("syw__"):
+            # Resolve paths relative to the declaring Snakefile, with job wildcards and params.
+            source = job._path_to_source_file(job.rule.script)
+            if isinstance(source, LocalSourceFile):
+                script = Path(os.path.abspath(source.get_path_or_uri(secret_free=True)))
+                if script.is_relative_to(repo):
+                    inputs.add(script.relative_to(repo).as_posix())
         for file in outputs:
-            dependencies[file] |= set(inputs)
+            dependencies[file] |= inputs
     for key in dependencies.keys():
         dependencies[key] = list(dependencies[key])
     dependencies = dict(dependencies)

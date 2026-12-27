@@ -1,0 +1,2 @@
+Show repository-local scripts declared by user rules in the manuscript
+dependency graph, including scripts in rules with no explicit script input.
